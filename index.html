@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Fraction</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #07070d;
+    overflow: hidden;
+    font-family: 'Inter', 'SF Pro Display', system-ui, sans-serif;
+    height: 100vh; width: 100vw;
+    cursor: grab; user-select: none;
+  }
+  body.drag { cursor: grabbing; }
+  canvas { display: block; }
+
+  #logo {
+    position: fixed; top: 30px; left: 32px;
+    display: flex; align-items: center; gap: 9px; z-index: 9;
+  }
+  #logo i {
+    display: block; width: 6px; height: 6px; border-radius: 50%;
+    background: #6366f1; box-shadow: 0 0 7px 2px rgba(99,102,241,.55);
+  }
+  #logo span {
+    font-size: 11px; font-weight: 500; letter-spacing: .2em;
+    color: rgba(255,255,255,.75); text-transform: uppercase;
+  }
+  #hint {
+    position: fixed; top: 33px; right: 32px;
+    font-size: 9.5px; letter-spacing: .15em;
+    color: rgba(255,255,255,.12); text-transform: uppercase;
+    pointer-events: none; transition: opacity 2s;
+  }
+
+  /* ── top-right actions ── */
+  #topright {
+    position: fixed; top: 26px; right: 32px;
+    display: flex; align-items: center; gap: 10px; z-index: 9;
+  }
+  #visit-btn {
+    display: flex; align-items: center; gap: 5px;
+    padding: 5px 12px; border-radius: 20px;
+    border: 1px solid rgba(255,255,255,.1);
+    background: rgba(255,255,255,.04);
+    font-size: 9px; letter-spacing: .13em; text-transform: uppercase;
+    color: rgba(255,255,255,.45); text-decoration: none;
+    transition: all .2s; cursor: pointer;
+  }
+  #visit-btn:hover { color: rgba(255,255,255,.85); border-color: rgba(99,102,241,.45); background: rgba(99,102,241,.08); }
+  #visit-btn svg { flex-shrink: 0; opacity: .6; }
+  #export-btn {
+    display: flex; align-items: center; gap: 5px;
+    padding: 5px 12px; border-radius: 20px;
+    border: 1px solid rgba(255,255,255,.1);
+    background: rgba(255,255,255,.04);
+    font-size: 9px; letter-spacing: .13em; text-transform: uppercase;
+    color: rgba(255,255,255,.45); cursor: pointer;
+    transition: all .2s;
+  }
+  #export-btn:hover:not(:disabled) { color: rgba(255,255,255,.85); border-color: rgba(99,102,241,.45); background: rgba(99,102,241,.08); }
+  #export-btn:disabled { opacity: .4; cursor: default; }
+  #export-btn.rec { color: #f87171; border-color: rgba(248,113,113,.4); background: rgba(248,113,113,.07); animation: pulse-rec 1s ease-in-out infinite; }
+  @keyframes pulse-rec { 0%,100%{opacity:.9} 50%{opacity:.5} }
+
+  /* ── player ── */
+  #player {
+    position: fixed; bottom: 28px; left: 50%;
+    transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    z-index: 10; padding: 10px 18px 8px; border-radius: 16px;
+    background: rgba(7,7,13,.78);
+    border: 1px solid rgba(255,255,255,.07);
+    backdrop-filter: blur(14px);
+    min-width: 340px;
+  }
+  #scrub-row {
+    display: flex; align-items: center; gap: 10px; width: 100%;
+  }
+  #playbtn {
+    width: 27px; height: 27px; border-radius: 50%;
+    border: 1px solid rgba(255,255,255,.18);
+    background: rgba(255,255,255,.06);
+    color: rgba(255,255,255,.75); cursor: pointer;
+    font-size: 9px; display: flex; align-items: center; justify-content: center;
+    transition: border-color .2s, background .2s; flex-shrink: 0;
+  }
+  #playbtn:hover { border-color: rgba(99,102,241,.55); background: rgba(99,102,241,.14); }
+  #scrub-track {
+    position: relative; flex: 1; height: 4px; border-radius: 4px;
+    background: rgba(255,255,255,.08); cursor: pointer;
+  }
+  #scrub-fill {
+    height: 100%; border-radius: 4px; width: 0%;
+    background: linear-gradient(90deg, rgba(99,102,241,.7), rgba(129,140,248,.9));
+    pointer-events: none;
+  }
+  /* phase tick marks */
+  .ph-tick {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    width: 2px; height: 8px; border-radius: 1px;
+    background: rgba(255,255,255,.18); pointer-events: none;
+    margin-left: -1px;
+  }
+  #scrub-handle {
+    position: absolute; top: 50%; transform: translate(-50%,-50%);
+    width: 12px; height: 12px; border-radius: 50%;
+    background: #818cf8; border: 2px solid #07070d;
+    box-shadow: 0 0 6px 2px rgba(99,102,241,.5);
+    pointer-events: none; left: 0%;
+  }
+  #scrub-time {
+    font-size: 8px; letter-spacing: .1em; color: rgba(255,255,255,.25);
+    min-width: 28px; text-align: right; flex-shrink: 0;
+  }
+  #phase-row {
+    display: flex; align-items: center; gap: 6px; width: 100%;
+    justify-content: center;
+  }
+  .ph-sep { width: 1px; height: 12px; background: rgba(255,255,255,.07); flex-shrink: 0; }
+  .ph-btn {
+    padding: 3px 11px; border-radius: 20px;
+    border: 1px solid transparent; background: transparent;
+    font-size: 8px; letter-spacing: .13em; text-transform: uppercase;
+    color: rgba(255,255,255,.25); cursor: pointer; transition: all .2s;
+  }
+  .ph-btn:hover { color: rgba(255,255,255,.6); border-color: rgba(255,255,255,.14); }
+  .ph-btn.active { color: #818cf8; border-color: rgba(99,102,241,.45); background: rgba(99,102,241,.1); }
+</style>
+</head>
+<body>
+
+<div id="logo"><i></i><span>Fraction AI</span></div>
+<canvas id="cv"></canvas>
+<div id="hint">drag · scroll</div>
+
+<div id="topright">
+  <button id="export-btn">
+    <svg width="9" height="9" viewBox="0 0 10 10" fill="none">
+      <path d="M5 1v5M2.5 4.5 5 7l2.5-2.5M1.5 8.5h7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    Export
+  </button>
+  <a id="visit-btn" href="https://fractionai.xyz/" target="_blank" rel="noopener">
+    fractionai.xyz
+    <svg width="8" height="8" viewBox="0 0 10 10" fill="none">
+      <path d="M2 8 8 2M4 2h4v4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  </a>
+</div>
+
+<div id="player">
+  <div id="scrub-row">
+    <button id="playbtn">&#9646;&#9646;</button>
+    <div id="scrub-track">
+      <div id="scrub-fill"></div>
+      <div id="scrub-handle"></div>
+    </div>
+    <span id="scrub-time">0.0s</span>
+  </div>
+  <div id="phase-row">
+    <button class="ph-btn active" data-ph="0">Split</button>
+    <div class="ph-sep"></div>
+    <button class="ph-btn" data-ph="1">Expand</button>
+    <div class="ph-sep"></div>
+    <button class="ph-btn" data-ph="2">Network</button>
+    <div class="ph-sep"></div>
+    <button class="ph-btn" data-ph="3">Converge</button>
+  </div>
+</div>
+
+<script>
+const cv        = document.getElementById('cv');
+const ctx       = cv.getContext('2d');
+const hint      = document.getElementById('hint');
+const playBtn   = document.getElementById('playbtn');
+const phBtns    = [...document.querySelectorAll('.ph-btn')];
+const scrubTrack= document.getElementById('scrub-track');
+const scrubFill = document.getElementById('scrub-fill');
+const scrubHdl  = document.getElementById('scrub-handle');
+const scrubTime = document.getElementById('scrub-time');
+const exportBtn = document.getElementById('export-btn');
+
+function resize(){ cv.width=innerWidth; cv.height=innerHeight; }
+resize(); addEventListener('resize', resize);
+setTimeout(()=>hint.style.opacity='0', 5000);
+
+// ─── camera ────────────────────────────────────────────────────
+const cam = { th:.3, ph:.18, d:520, tth:.3, tph:.18, td:520, auto:true, dn:false, lx:0, ly:0 };
+
+cv.addEventListener('mousedown', e=>{
+  cam.dn=true; cam.auto=false; cam.lx=e.clientX; cam.ly=e.clientY;
+  document.body.classList.add('drag');
+});
+addEventListener('mousemove', e=>{
+  if(!cam.dn) return;
+  cam.tth-=(e.clientX-cam.lx)*.005;
+  cam.tph=Math.max(-1.3,Math.min(1.3,cam.tph-(e.clientY-cam.ly)*.005));
+  cam.lx=e.clientX; cam.ly=e.clientY;
+});
+addEventListener('mouseup',()=>{
+  cam.dn=false; document.body.classList.remove('drag');
+  setTimeout(()=>cam.auto=true, 2500);
+});
+cv.addEventListener('wheel', e=>{
+  e.preventDefault();
+  cam.td=Math.max(160,Math.min(1800,cam.td+e.deltaY));
+},{passive:false});
+
+let pt2=null;
+cv.addEventListener('touchstart',e=>{
+  if(e.touches.length===1){cam.dn=true;cam.auto=false;cam.lx=e.touches[0].clientX;cam.ly=e.touches[0].clientY;}
+  pt2=Array.from(e.touches);
+},{passive:true});
+cv.addEventListener('touchmove',e=>{
+  if(e.touches.length===1&&cam.dn){
+    cam.tth-=(e.touches[0].clientX-cam.lx)*.005;
+    cam.tph=Math.max(-1.3,Math.min(1.3,cam.tph-(e.touches[0].clientY-cam.ly)*.005));
+    cam.lx=e.touches[0].clientX;cam.ly=e.touches[0].clientY;
+  }else if(e.touches.length===2&&pt2?.length===2){
+    const p0=Math.hypot(pt2[0].clientX-pt2[1].clientX,pt2[0].clientY-pt2[1].clientY);
+    const c2=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+    cam.td=Math.max(160,Math.min(1800,cam.td-(c2-p0)*2));
+  }
+  pt2=Array.from(e.touches);
+},{passive:true});
+cv.addEventListener('touchend',()=>{cam.dn=false;setTimeout(()=>cam.auto=true,2500);});
+
+// ─── 3-d projection ────────────────────────────────────────────
+function proj(x,y,z){
+  const ct=Math.cos(cam.th),st=Math.sin(cam.th),cp=Math.cos(cam.ph),sp=Math.sin(cam.ph);
+  const x1=x*ct-z*st, z1=x*st+z*ct;
+  const y2=y*cp-z1*sp, z2=y*sp+z1*cp;
+  const dz=z2+cam.d; if(dz<5) return null;
+  const s=580/dz;
+  return {x:cv.width/2+x1*s, y:cv.height/2+y2*s, s, d:dz};
+}
+
+// ─── math helpers ──────────────────────────────────────────────
+const lerp  = (a,b,t)=>a+(b-a)*t;
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+const eOut  = t=>1-(1-t)**3;
+const eIO   = t=>t<.5?2*t*t:-1+(4-2*t)*t;
+
+// ─── colours ───────────────────────────────────────────────────
+const A  = [99,102,241];
+const WH = [255,255,255];
+function rgb(c,a){ return `rgba(${c[0]},${c[1]},${c[2]},${a})`; }
+
+// ─── scene ─────────────────────────────────────────────────────
+const N     = 2048;
+const GCOLS = 32;   // grid columns → 32×64
+
+let nodes=[], txns=[], edges=[];
+let edgesBuilt=false, lastSpawn=0;
+
+const stars=Array.from({length:200},()=>{
+  const r=700+Math.random()*900, th=Math.random()*Math.PI*2, ph=Math.acos(2*Math.random()-1);
+  return {x:r*Math.sin(ph)*Math.cos(th), y:r*Math.cos(ph), z:r*Math.sin(ph)*Math.sin(th), a:.03+Math.random()*.12};
+});
+
+function mkNodes(){
+  nodes=Array.from({length:N},()=>({x:0,y:0,z:0,pulse:0}));
+  txns=[]; edges=[]; edgesBuilt=false; lastSpawn=0;
+}
+mkNodes();
+
+// ── layouts ─────────────────────────────────────────────────────
+function fibSphere(i,n,r){
+  const ph=Math.acos(1-2*(i+.5)/n), th=Math.PI*(1+Math.sqrt(5))*i;
+  return {x:r*Math.sin(ph)*Math.cos(th), y:r*Math.cos(ph), z:r*Math.sin(ph)*Math.sin(th)};
+}
+function ring4(i,r){
+  const a=(i/4)*Math.PI*2, rr=r*(1+.2*Math.sin(i*1.7));
+  return {x:Math.cos(a)*rr, y:0, z:Math.sin(a)*rr};
+}
+function gridPos(i,sp){
+  const row=Math.floor(i/GCOLS), col=i%GCOLS;
+  const rows=Math.ceil(N/GCOLS);
+  return {x:(col-(GCOLS-1)/2)*sp, y:(row-(rows-1)/2)*sp*.55, z:Math.sin(i*.97+.4)*sp*.4};
+}
+
+// ── fast edge build using grid locality ──────────────────────────
+function buildEdges(sp){
+  edges=[];
+  const thresh=sp*6, thresh2=thresh*thresh;
+  const rows=Math.ceil(N/GCOLS);
+  const dR=Math.ceil(thresh/(sp*.55))+1;
+  const dC=Math.ceil(thresh/sp)+1;
+  for(let i=0;i<N;i++){
+    const ri=Math.floor(i/GCOLS), ci=i%GCOLS;
+    for(let dr=0;dr<=dR;dr++){
+      for(let dc=(dr===0?1:-dC);dc<=dC;dc++){
+        if(dr===0&&dc<=0) continue;
+        const rj=ri+dr, cj=ci+dc;
+        if(rj>=rows||cj<0||cj>=GCOLS) continue;
+        const j=rj*GCOLS+cj; if(j>=N) continue;
+        const dx=nodes[i].x-nodes[j].x, dy=nodes[i].y-nodes[j].y, dz=nodes[i].z-nodes[j].z;
+        if(dx*dx+dy*dy+dz*dz<thresh2) edges.push([i,j]);
+      }
+    }
+  }
+}
+
+// ── transactions ─────────────────────────────────────────────────
+function spawnTxn(now){
+  if(!edges.length||txns.length>300||now-lastSpawn<.03) return;
+  lastSpawn=now;
+  const [a,b]=edges[Math.random()*edges.length|0];
+  const [fr,to]=Math.random()<.5?[a,b]:[b,a];
+  txns.push({fr,to,t:0, sp:.01+Math.random()*.01, accent:Math.random()<.15});
+}
+
+// ── draw helpers ─────────────────────────────────────────────────
+function drawGlow(x,y,r,col,a){
+  if(a<.004) return;
+  const gr=r*5; if(gr<1) return;
+  const g=ctx.createRadialGradient(x,y,0,x,y,gr);
+  g.addColorStop(0,rgb(col,a*.35)); g.addColorStop(1,rgb(col,0));
+  ctx.fillStyle=g; ctx.beginPath(); ctx.arc(x,y,gr,0,Math.PI*2); ctx.fill();
+}
+function drawLine(ax,ay,bx,by,a){
+  if(a<.003) return;
+  ctx.strokeStyle=`rgba(255,255,255,${a})`; ctx.lineWidth=.4;
+  ctx.beginPath(); ctx.moveTo(ax,ay); ctx.lineTo(bx,by); ctx.stroke();
+}
+
+// ── timing / pause ────────────────────────────────────────────────
+const T={p1:2, p2:4.5, p3:8, p4:9.8};
+const PHASE_STARTS=[0, T.p1, T.p2, T.p3];
+let startTs=null, paused=false, pausedAt=0, totalPaused=0, elapsed=0;
+
+function togglePause(){
+  paused=!paused;
+  if(paused){ pausedAt=performance.now(); playBtn.innerHTML='&#9654;'; }
+  else{ totalPaused+=performance.now()-pausedAt; playBtn.innerHTML='&#9646;&#9646;'; }
+}
+playBtn.addEventListener('click', togglePause);
+document.addEventListener('keydown',e=>{ if(e.code==='Space'){e.preventDefault();togglePause();} });
+
+// seekToTime works correctly both while playing AND while paused
+function seekToTime(targetSec){
+  if(startTs===null) return;
+  const sec=Math.max(0,Math.min(T.p4-.001,targetSec));
+  // adjust totalPaused so (now - startTs - totalPaused)/1e3 === sec
+  totalPaused=performance.now()-startTs-sec*1e3;
+  elapsed=sec; // set directly so paused frames rerender at correct position
+  mkNodes();
+}
+
+function jumpToPhase(ph){ seekToTime(PHASE_STARTS[ph]); }
+phBtns.forEach(b=>b.addEventListener('click',()=>jumpToPhase(+b.dataset.ph)));
+
+// ── scrubber interaction ──────────────────────────────────────────
+PHASE_STARTS.slice(1).forEach(s=>{
+  const tick=document.createElement('div');
+  tick.className='ph-tick';
+  tick.style.left=(s/T.p4*100)+'%';
+  scrubTrack.appendChild(tick);
+});
+
+let scrubbing=false;
+function scrubAt(clientX){
+  const rect=scrubTrack.getBoundingClientRect();
+  seekToTime(Math.max(0,Math.min(1,(clientX-rect.left)/rect.width))*T.p4);
+}
+scrubTrack.addEventListener('mousedown', e=>{ scrubbing=true; scrubAt(e.clientX); e.stopPropagation(); });
+addEventListener('mousemove', e=>{ if(scrubbing) scrubAt(e.clientX); });
+addEventListener('mouseup',   ()=>{ scrubbing=false; });
+scrubTrack.addEventListener('touchstart', e=>{ scrubbing=true; scrubAt(e.touches[0].clientX); },{passive:true});
+addEventListener('touchmove',  e=>{ if(scrubbing) scrubAt(e.touches[0].clientX); },{passive:true});
+addEventListener('touchend',   ()=>{ scrubbing=false; });
+
+// ── export ────────────────────────────────────────────────────────
+let recording=false;
+let recorder=null;
+
+exportBtn.addEventListener('click',()=>{
+  if(recording){ recorder&&recorder.stop(); return; }
+
+  const fmt=[
+    {mime:'video/mp4;codecs=avc1.42E01E',ext:'mp4'},
+    {mime:'video/mp4',                   ext:'mp4'},
+    {mime:'video/webm;codecs=vp9',       ext:'webm'},
+    {mime:'video/webm',                  ext:'webm'},
+  ].find(f=>MediaRecorder.isTypeSupported(f.mime));
+
+  if(!fmt){ alert('MediaRecorder не підтримується у цьому браузері'); return; }
+
+  seekToTime(0);
+  if(paused) togglePause();
+
+  const chunks=[];
+  recorder=new MediaRecorder(cv.captureStream(60),{mimeType:fmt.mime,videoBitsPerSecond:12_000_000});
+  recorder.ondataavailable=e=>{ if(e.data.size>0) chunks.push(e.data); };
+  recorder.onstop=()=>{
+    recording=false;
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob(chunks,{type:fmt.mime}));
+    a.download=`fraction-ai.${fmt.ext}`;
+    a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),5e3);
+    exportBtn.innerHTML='<svg width="9" height="9" viewBox="0 0 10 10" fill="none"><path d="M5 1v5M2.5 4.5 5 7l2.5-2.5M1.5 8.5h7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg> Export';
+    exportBtn.classList.remove('rec');
+  };
+
+  recording=true;
+  recorder.start(200);
+  exportBtn.innerHTML='<svg width="9" height="9" viewBox="0 0 10 10"><rect x="2.5" y="2.5" width="5" height="5" rx="1" fill="currentColor"/></svg> Stop';
+  exportBtn.classList.add('rec');
+
+  setTimeout(()=>{ if(recording) recorder.stop(); },(T.p4+0.3)*1e3);
+});
+
+function updateScrubUI(t){
+  const pct=(t/T.p4*100).toFixed(2)+'%';
+  scrubFill.style.width=pct;
+  scrubHdl.style.left=pct;
+  scrubTime.textContent=t.toFixed(1)+'s';
+}
+
+let curPhase=-1;
+function updatePhaseUI(ph){
+  if(ph===curPhase) return; curPhase=ph;
+  phBtns.forEach((b,i)=>b.classList.toggle('active',i===ph));
+}
+
+// ── main loop ─────────────────────────────────────────────────────
+function frame(ts){
+  if(!startTs){ startTs=ts; totalPaused=0; }
+  if(!paused) elapsed=(ts-startTs-totalPaused)/1e3;
+  const t=((elapsed%T.p4)+T.p4)%T.p4;
+  const W=cv.width, H=cv.height;
+
+  updatePhaseUI(t<T.p1?0:t<T.p2?1:t<T.p3?2:3);
+  updateScrubUI(t);
+  if(cam.auto&&!cam.dn) cam.tth+=.0015;
+  cam.th=lerp(cam.th,cam.tth,.07); cam.ph=lerp(cam.ph,cam.tph,.07); cam.d=lerp(cam.d,cam.td,.07);
+
+  ctx.fillStyle='#07070d'; ctx.fillRect(0,0,W,H);
+  const bg=ctx.createRadialGradient(W/2,H/2,0,W/2,H/2,Math.min(W,H)*.45);
+  bg.addColorStop(0,'rgba(20,14,50,.18)'); bg.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
+
+  // stars
+  stars.forEach(s=>{
+    const p=proj(s.x,s.y,s.z); if(!p) return;
+    ctx.globalAlpha=s.a*clamp(2.2-p.d/cam.d*1.8,0,1);
+    ctx.fillStyle='#fff';
+    ctx.beginPath(); ctx.arc(p.x,p.y,Math.max(.15,.5*p.s*3.5),0,Math.PI*2); ctx.fill();
+    ctx.globalAlpha=1;
+  });
+
+  // ═══ phase 1 — orb splits into 4 ═════════════════════════════
+  if(t<T.p1){
+    const p=t/T.p1;
+    const cp=proj(0,0,0);
+    if(cp){
+      const ba=Math.max(0,1-eIO(p)*1.4);
+      drawGlow(cp.x,cp.y,28,A,ba*.9);
+      ctx.globalAlpha=ba; ctx.fillStyle='#fff';
+      ctx.beginPath(); ctx.arc(cp.x,cp.y,5*cp.s,0,Math.PI*2); ctx.fill(); ctx.globalAlpha=1;
+    }
+    for(let i=0;i<4;i++){
+      const ep=eOut(clamp((p-.2)/.8,0,1)), fa=clamp((p-.14)/.5,0,1);
+      const rp=ring4(i,128);
+      nodes[i].x=lerp(0,rp.x,ep); nodes[i].y=lerp(0,rp.y,ep); nodes[i].z=lerp(0,rp.z,ep);
+      const pp=proj(nodes[i].x,nodes[i].y,nodes[i].z); if(!pp) continue;
+      drawGlow(pp.x,pp.y,9,WH,fa*.4);
+      ctx.globalAlpha=fa; ctx.fillStyle='#fff';
+      ctx.beginPath(); ctx.arc(pp.x,pp.y,2.8*pp.s,0,Math.PI*2); ctx.fill(); ctx.globalAlpha=1;
+    }
+    if(p>.5){ const la=(p-.5)/.5;
+      for(let i=0;i<4;i++){
+        const pa=proj(nodes[i].x,nodes[i].y,nodes[i].z);
+        const pb=proj(nodes[(i+1)%4].x,nodes[(i+1)%4].y,nodes[(i+1)%4].z);
+        if(pa&&pb) drawLine(pa.x,pa.y,pb.x,pb.y,la*.07);
+      }
+    }
+
+  // ═══ phase 2 — expand to N nodes on sphere ════════════════════
+  }else if(t<T.p2){
+    const p=(t-T.p1)/(T.p2-T.p1), e=eIO(p);
+    const rad=lerp(128,300,e);
+
+    // project all nodes
+    const projected=[]; // {px,py,ps,pd,fa}
+    for(let i=0;i<N;i++){
+      const delay=i<4?0:(i-4)/(N-4)*.7;
+      const ep=eOut(clamp((p-delay)/.6,0,1)), fa=eOut(clamp((p-delay)/.4,0,1));
+      const sph=fibSphere(i,N,rad);
+      const sx=i<4?nodes[i].x:0, sy=i<4?nodes[i].y:0, sz=i<4?nodes[i].z:0;
+      nodes[i].x=lerp(sx,sph.x,ep); nodes[i].y=lerp(sy,sph.y,ep); nodes[i].z=lerp(sz,sph.z,ep);
+      const pp=proj(nodes[i].x,nodes[i].y,nodes[i].z);
+      if(pp) projected.push({px:pp.x,py:pp.y,ps:pp.s,pd:pp.d,fa});
+    }
+
+    // sort back-to-front
+    projected.sort((a,b)=>b.pd-a.pd);
+
+    // batch draw all dots — group by approximate alpha bucket for performance
+    // single pass: use globalAlpha per dot is too slow for 2048; draw all at once with alpha baked in via fillStyle
+    ctx.save();
+    projected.forEach(({px,py,ps,fa})=>{
+      const r=Math.max(.4, 1.6*ps);
+      ctx.globalAlpha=fa*.9;
+      ctx.fillStyle='#fff';
+      ctx.beginPath(); ctx.arc(px,py,r,0,Math.PI*2); ctx.fill();
+    });
+    ctx.restore();
+
+    // sparse connections between nearest neighbours only
+    if(p>.4){
+      const la=eOut((p-.4)/.6)*.04;
+      const step=Math.max(1,Math.floor(N/200)); // sample ~200 nodes for edges
+      for(let i=0;i<N;i+=step) for(let j=i+step;j<Math.min(i+step*8,N);j+=step){
+        const d=Math.hypot(nodes[i].x-nodes[j].x,nodes[i].y-nodes[j].y,nodes[i].z-nodes[j].z);
+        if(d<rad*1.8){
+          const pa=proj(nodes[i].x,nodes[i].y,nodes[i].z), pb=proj(nodes[j].x,nodes[j].y,nodes[j].z);
+          if(pa&&pb) drawLine(pa.x,pa.y,pb.x,pb.y,la*(1-d/(rad*1.8)));
+        }
+      }
+    }
+
+  // ═══ phase 3 — network + live transactions ════════════════════
+  }else if(t<T.p3){
+    const p=(t-T.p2)/(T.p3-T.p2), e=eIO(p);
+    const sp=lerp(55,68,e);
+    const fe=eOut(p);
+
+    // lerp nodes toward grid
+    const lf=eOut(p)*.05+.008;
+    for(let i=0;i<N;i++){
+      const g=gridPos(i,sp);
+      nodes[i].x=lerp(nodes[i].x,g.x,lf); nodes[i].y=lerp(nodes[i].y,g.y,lf); nodes[i].z=lerp(nodes[i].z,g.z,lf);
+      nodes[i].pulse=Math.max(0,(nodes[i].pulse||0)-.02);
+    }
+
+    // build edges once (when nodes mostly settled)
+    if(!edgesBuilt&&p>.25){ buildEdges(sp); edgesBuilt=true; }
+    spawnTxn(elapsed);
+
+    // batch draw edges
+    if(edges.length){
+      ctx.beginPath();
+      edges.forEach(([i,j])=>{
+        const pa=proj(nodes[i].x,nodes[i].y,nodes[i].z), pb=proj(nodes[j].x,nodes[j].y,nodes[j].z);
+        if(pa&&pb){ ctx.moveTo(pa.x,pa.y); ctx.lineTo(pb.x,pb.y); }
+      });
+      ctx.strokeStyle=`rgba(255,255,255,${.045*fe})`; ctx.lineWidth=.35; ctx.stroke();
+    }
+
+    // transactions
+    const alive=[];
+    txns.forEach(tx=>{
+      tx.t+=tx.sp;
+      if(tx.t>=1){ if(nodes[tx.to]) nodes[tx.to].pulse=1; return; }
+      alive.push(tx);
+      const ax=nodes[tx.fr].x,ay=nodes[tx.fr].y,az=nodes[tx.fr].z;
+      const bx=nodes[tx.to].x,by=nodes[tx.to].y,bz=nodes[tx.to].z;
+      const tail0=Math.max(0,tx.t-.12);
+      const pp0=proj(lerp(ax,bx,tail0),lerp(ay,by,tail0),lerp(az,bz,tail0));
+      const pp1=proj(lerp(ax,bx,tx.t),lerp(ay,by,tx.t),lerp(az,bz,tx.t));
+      if(!pp0||!pp1) return;
+      const col=tx.accent?A:WH;
+      const g=ctx.createLinearGradient(pp0.x,pp0.y,pp1.x,pp1.y);
+      g.addColorStop(0,rgb(col,0)); g.addColorStop(1,rgb(col,tx.accent?.9:.65));
+      ctx.strokeStyle=g; ctx.lineWidth=tx.accent?1.6:1.1; ctx.globalAlpha=fe;
+      ctx.beginPath(); ctx.moveTo(pp0.x,pp0.y); ctx.lineTo(pp1.x,pp1.y); ctx.stroke();
+      ctx.globalAlpha=1;
+      if(tx.accent) drawGlow(pp1.x,pp1.y,5,A,.85*fe);
+      ctx.globalAlpha=fe;
+      ctx.fillStyle=tx.accent?rgb(A,1):'#fff';
+      ctx.beginPath(); ctx.arc(pp1.x,pp1.y,tx.accent?2:1.3,0,Math.PI*2); ctx.fill();
+      ctx.globalAlpha=1;
+    });
+    txns=alive;
+
+    // batch draw nodes, glow only for pulsing
+    const pn3=[];
+    for(let i=0;i<N;i++){
+      const pp=proj(nodes[i].x,nodes[i].y,nodes[i].z); if(pp) pn3.push({i,pp});
+    }
+    pn3.sort((a,b)=>b.pp.d-a.pp.d);
+
+    // draw all base dots in one pass
+    ctx.globalAlpha=.82*fe; ctx.fillStyle='#fff'; ctx.beginPath();
+    pn3.forEach(({i,pp})=>{
+      const r=Math.max(.5, (1.5+( nodes[i].pulse||0)*2)*pp.s);
+      ctx.moveTo(pp.x+r,pp.y); ctx.arc(pp.x,pp.y,r,0,Math.PI*2);
+    });
+    ctx.fill(); ctx.globalAlpha=1;
+
+    // glow only for pulsing nodes
+    pn3.forEach(({i,pp})=>{
+      const pu=nodes[i].pulse||0; if(pu<.05) return;
+      drawGlow(pp.x,pp.y,6+pu*12,pu>.4?A:WH,pu*.5*fe);
+    });
+
+  // ═══ phase 4 — implode ════════════════════════════════════════
+  }else{
+    const p=(t-T.p3)/(T.p4-T.p3), e=eIO(p);
+    txns=[];
+
+    // batch draw shrinking nodes
+    const pn4=[];
+    for(let i=0;i<N;i++){
+      nodes[i].x=lerp(nodes[i].x,0,e*.06); nodes[i].y=lerp(nodes[i].y,0,e*.06); nodes[i].z=lerp(nodes[i].z,0,e*.06);
+      const fa=Math.max(0,1-e*1.5), pp=proj(nodes[i].x,nodes[i].y,nodes[i].z);
+      if(pp&&fa>.01) pn4.push({pp,fa});
+    }
+    pn4.sort((a,b)=>b.pp.d-a.pp.d);
+    ctx.fillStyle='#fff'; ctx.beginPath();
+    pn4.forEach(({pp,fa})=>{
+      ctx.globalAlpha=fa;
+      const r=Math.max(.4,1.2*pp.s);
+      ctx.moveTo(pp.x+r,pp.y); ctx.arc(pp.x,pp.y,r,0,Math.PI*2);
+    });
+    ctx.fill(); ctx.globalAlpha=1;
+
+    const cp=proj(0,0,0);
+    if(cp){
+      drawGlow(cp.x,cp.y,65,A,eOut(p)*.9);
+      ctx.globalAlpha=eOut(p); ctx.fillStyle='#fff';
+      ctx.beginPath(); ctx.arc(cp.x,cp.y,lerp(0,10,eOut(p)),0,Math.PI*2); ctx.fill(); ctx.globalAlpha=1;
+      for(let r=0;r<3;r++){
+        const rr=lerp(0,70+r*40,eOut(p));
+        ctx.globalAlpha=(1-r*.3)*eOut(p)*.14;
+        ctx.strokeStyle=r%2===0?rgb(A,1):rgb(WH,1); ctx.lineWidth=.8;
+        ctx.beginPath(); ctx.arc(cp.x,cp.y,rr,0,Math.PI*2); ctx.stroke();
+        ctx.globalAlpha=1;
+      }
+    }
+    if(p>.94) mkNodes();
+  }
+
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
